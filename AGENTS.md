@@ -72,6 +72,62 @@ Key facts:
 | `src/fsutil.rs` | `resolve_within` (symlink-safe lookup inside the tree), `atomic_write`, permission policy, tree removal. |
 | `src/platform.rs` | The only Unix-specific calls (`symlink`, modes, `is_root`), with stubs elsewhere. |
 | `src/fixture.rs` | Test-only builder for fake AppImages; also included by `tests/cli.rs`. |
+| `.github/workflows/release.yml` | On every pushed tag: test, build static binaries, publish a GitHub release (see Releases). |
+| `install.sh` | `curl \| sh` installer for the released binary. Depends on the release asset names. |
+
+## Releases
+
+Pushing a tag runs `.github/workflows/release.yml`:
+
+1. For `x86_64` and `aarch64`, each on a native GitHub runner, it runs
+   `cargo test` and builds a static musl binary (`*-unknown-linux-musl`), so
+   the binary runs on any distribution regardless of its glibc.
+2. It packages `app_image_installer-{tag}-{arch}-linux.tar.gz` (a directory
+   with the binary and README.md) and a combined `SHA256SUMS`.
+3. It creates a GitHub release named after the tag with **empty release
+   notes**, and attaches the files. Tags containing `-` (such as `v1.2.0-rc.1`)
+   become pre-releases. Re-running the workflow for an existing release
+   replaces the files and keeps the notes.
+
+The tag should be `v` + the version in `Cargo.toml`; the workflow only warns
+on a mismatch, and the binary reports the `Cargo.toml` version. To release:
+bump the version in `Cargo.toml`, commit, then `git tag vX.Y.Z` and
+`git push origin vX.Y.Z`.
+
+`install.sh` builds the same asset file names and reads `SHA256SUMS`, so
+changing the archive name, its layout, or the checksum file in the workflow
+breaks the installer (and the reverse). Treat them as one interface.
+
+## Changelogs and Release Notes
+
+When the user asks for a changelog or release notes to be written:
+
+1. **Find the release without a changelog.** List releases with
+   `gh release list` and check each one's notes with
+   `gh release view <tag> --json body`. The target is the newest release whose
+   notes are empty. If several releases have empty notes, list them and ask
+   whether to write all of them (oldest first) or only one.
+2. **Find what changed.** Run `git fetch --tags`, then compare the release's
+   tag with the previous release's tag: `git log <previous-tag>..<tag>` and
+   `git diff <previous-tag>..<tag>`. For the first release, use everything up
+   to the tag. Read the diffs, not just the commit subjects.
+3. **Write it following [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/):**
+   - Heading: `## [<version>] - <YYYY-MM-DD>`, with the version without the
+     leading `v` and the release's publish date.
+   - Group entries under `### Added`, `### Changed`, `### Deprecated`,
+     `### Removed`, `### Fixed`, and `### Security`, in that order, leaving out
+     empty groups.
+   - Write each entry for the people using the tool: what changed for them, in
+     plain words. Don't paste commit messages, and leave out internal changes
+     (refactors, tests, CI) unless they affect users.
+   - Call out anything that breaks existing use (renamed flags or commands,
+     install layout or app-name changes that leave old installs unrecognized)
+     at the start of `Changed` or `Removed`.
+   - End with a link reference for the version:
+     `[<version>]: https://github.com/Drew-Chase/app_image_installer/compare/<previous-tag>...<tag>`,
+     or `.../releases/tag/<tag>` for the first release.
+4. **Publish it.** Show the user the draft. Once they approve it, set it as the
+   release notes with `gh release edit <tag> --notes-file <file>`.
 
 ## Writing Code: Only When Explicitly Asked
 
