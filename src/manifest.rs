@@ -14,6 +14,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result, anyhow, bail};
 
+use crate::fsutil::utf8;
 use crate::layout::Scope;
 use crate::name;
 use crate::platform;
@@ -139,10 +140,6 @@ impl Manifest {
         platform::set_mode(&path, 0o644)?;
         Ok(())
     }
-}
-
-fn utf8(path: &Path) -> Result<&str> {
-    path.to_str().ok_or_else(|| anyhow!("the path {} isn't valid UTF-8", path.display()))
 }
 
 #[cfg(test)]

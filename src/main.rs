@@ -5,6 +5,9 @@
 mod appimage;
 mod cli;
 mod commands;
+mod desktop;
+mod fsutil;
+mod launcher;
 mod layout;
 mod manifest;
 mod name;
