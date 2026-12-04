@@ -6,6 +6,9 @@ mod appimage;
 mod cli;
 mod commands;
 mod desktop;
+mod extract;
+#[cfg(test)]
+mod fixture;
 mod fsutil;
 mod launcher;
 mod layout;
