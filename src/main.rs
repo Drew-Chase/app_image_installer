@@ -2,9 +2,12 @@
 //! applications, per user or system-wide. See README.md for the CLI and
 //! AGENTS.md for the design notes.
 
+mod appimage;
 mod cli;
 mod commands;
 mod layout;
+mod manifest;
+mod name;
 mod output;
 mod platform;
 
