@@ -24,7 +24,10 @@ const MAX_SCRIPT_SIZE: u64 = 16 * 1024;
 pub fn render(app: &str, app_dir: &Path) -> Result<String> {
     let dir = utf8(app_dir)?;
     if dir.contains(['\n', '\r', '\0']) {
-        bail!("the install path {} contains a line break", app_dir.display());
+        bail!(
+            "the install path {} contains a line break",
+            app_dir.display()
+        );
     }
     Ok(format!(
         "#!/bin/sh\n\
@@ -106,7 +109,11 @@ mod tests {
         assert!(script.starts_with("#!/bin/sh\n"));
         assert!(script.contains("\nAPPDIR='/home/u/.local/share/appimages/myapp'\n"));
         assert!(script.contains("\nexec \"$APPDIR/AppRun\" \"$@\"\n"));
-        assert!(is_ours(&script, "myapp", Path::new("/home/u/.local/share/appimages/myapp")));
+        assert!(is_ours(
+            &script,
+            "myapp",
+            Path::new("/home/u/.local/share/appimages/myapp")
+        ));
     }
 
     #[test]
@@ -123,7 +130,11 @@ mod tests {
         let script = render("myapp", dir).unwrap();
         assert!(!is_ours(&script, "other", dir));
         assert!(!is_ours(&script, "myapp", Path::new("/apps/other")));
-        assert!(!is_ours("#!/bin/sh\nexec /usr/bin/myapp \"$@\"\n", "myapp", dir));
+        assert!(!is_ours(
+            "#!/bin/sh\nexec /usr/bin/myapp \"$@\"\n",
+            "myapp",
+            dir
+        ));
     }
 
     #[test]
@@ -131,16 +142,28 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let app_dir = PathBuf::from("/apps/myapp");
         let path = tmp.path().join("myapp");
-        assert_eq!(classify(&path, "myapp", &app_dir).unwrap(), LauncherState::Missing);
+        assert_eq!(
+            classify(&path, "myapp", &app_dir).unwrap(),
+            LauncherState::Missing
+        );
 
         fs::write(&path, render("myapp", &app_dir).unwrap()).unwrap();
-        assert_eq!(classify(&path, "myapp", &app_dir).unwrap(), LauncherState::Ours);
+        assert_eq!(
+            classify(&path, "myapp", &app_dir).unwrap(),
+            LauncherState::Ours
+        );
 
         fs::write(&path, "#!/bin/sh\necho mine\n").unwrap();
-        assert_eq!(classify(&path, "myapp", &app_dir).unwrap(), LauncherState::Foreign("a file"));
+        assert_eq!(
+            classify(&path, "myapp", &app_dir).unwrap(),
+            LauncherState::Foreign("a file")
+        );
 
         let dir_path = tmp.path().join("dir");
         fs::create_dir(&dir_path).unwrap();
-        assert_eq!(classify(&dir_path, "dir", &app_dir).unwrap(), LauncherState::Directory);
+        assert_eq!(
+            classify(&dir_path, "dir", &app_dir).unwrap(),
+            LauncherState::Directory
+        );
     }
 }

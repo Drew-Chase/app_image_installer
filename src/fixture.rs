@@ -24,9 +24,19 @@ pub const PNG: &[u8] = &[
 ];
 
 enum Entry {
-    Dir { path: String, mode: u16 },
-    File { path: String, data: Vec<u8>, mode: u16 },
-    Symlink { path: String, target: String },
+    Dir {
+        path: String,
+        mode: u16,
+    },
+    File {
+        path: String,
+        data: Vec<u8>,
+        mode: u16,
+    },
+    Symlink {
+        path: String,
+        target: String,
+    },
 }
 
 #[derive(Default)]
@@ -41,17 +51,27 @@ impl Fixture {
 
     /// Adds a directory. Parents must be added first.
     pub fn dir(mut self, path: &str, mode: u16) -> Self {
-        self.entries.push(Entry::Dir { path: path.into(), mode });
+        self.entries.push(Entry::Dir {
+            path: path.into(),
+            mode,
+        });
         self
     }
 
     pub fn file(mut self, path: &str, data: impl Into<Vec<u8>>, mode: u16) -> Self {
-        self.entries.push(Entry::File { path: path.into(), data: data.into(), mode });
+        self.entries.push(Entry::File {
+            path: path.into(),
+            data: data.into(),
+            mode,
+        });
         self
     }
 
     pub fn symlink(mut self, path: &str, target: &str) -> Self {
-        self.entries.push(Entry::Symlink { path: path.into(), target: target.into() });
+        self.entries.push(Entry::Symlink {
+            path: path.into(),
+            target: target.into(),
+        });
         self
     }
 
@@ -63,14 +83,20 @@ impl Fixture {
         for entry in self.entries {
             match entry {
                 Entry::Dir { path, mode } => writer.push_dir(&path, header(mode)),
-                Entry::File { path, data, mode } => writer.push_file(Cursor::new(data), &path, header(mode)),
-                Entry::Symlink { path, target } => writer.push_symlink(target, &path, header(0o777)),
+                Entry::File { path, data, mode } => {
+                    writer.push_file(Cursor::new(data), &path, header(mode))
+                }
+                Entry::Symlink { path, target } => {
+                    writer.push_symlink(target, &path, header(0o777))
+                }
             }
             .expect("add fixture entry");
         }
         let mut file = File::create(out).expect("create fixture");
         file.write_all(&elf_header()).expect("write ELF header");
-        writer.write_with_offset(&mut file, PAYLOAD_OFFSET).expect("write SquashFS image");
+        writer
+            .write_with_offset(&mut file, PAYLOAD_OFFSET)
+            .expect("write SquashFS image");
     }
 }
 
@@ -80,7 +106,11 @@ impl Fixture {
 /// that points outside the image, and a read-only directory.
 pub fn standard_app(version: &str) -> Fixture {
     Fixture::new()
-        .file("AppRun", format!("#!/bin/sh\necho \"hello-{version} $*\"\n"), 0o755)
+        .file(
+            "AppRun",
+            format!("#!/bin/sh\necho \"hello-{version} $*\"\n"),
+            0o755,
+        )
         .symlink("test.desktop", "usr/share/applications/test.desktop")
         .file("test.png", PNG, 0o644)
         .symlink(".DirIcon", "test.png")

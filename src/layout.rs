@@ -121,7 +121,12 @@ impl Layout {
                 Scope::User => data_home(env)?.join("applications"),
             },
         };
-        Ok(Self { scope, apps_dir, bin_dir, applications_dir })
+        Ok(Self {
+            scope,
+            apps_dir,
+            bin_dir,
+            applications_dir,
+        })
     }
 
     pub fn app_dir(&self, name: &str) -> PathBuf {
@@ -133,7 +138,8 @@ impl Layout {
     }
 
     pub fn desktop_path(&self, name: &str) -> PathBuf {
-        self.applications_dir.join(format!("{DESKTOP_PREFIX}{name}.desktop"))
+        self.applications_dir
+            .join(format!("{DESKTOP_PREFIX}{name}.desktop"))
     }
 
     /// Fails unless the current user may change this layout. System-wide
@@ -193,7 +199,10 @@ mod tests {
     }
 
     fn env_with(xdg: Option<OsString>) -> Env {
-        Env { home: Some(home().into_os_string()), xdg_data_home: xdg }
+        Env {
+            home: Some(home().into_os_string()),
+            xdg_data_home: xdg,
+        }
     }
 
     #[test]
@@ -203,14 +212,21 @@ mod tests {
         assert_eq!(layout.apps_dir, share.join("appimages"));
         assert_eq!(layout.bin_dir, home().join(".local").join("bin"));
         assert_eq!(layout.applications_dir, share.join("applications"));
-        assert_eq!(layout.desktop_path("foo"), share.join("applications").join("appimage-foo.desktop"));
+        assert_eq!(
+            layout.desktop_path("foo"),
+            share.join("applications").join("appimage-foo.desktop")
+        );
     }
 
     #[test]
     fn absolute_xdg_data_home_is_honored() {
         let xdg = std::env::temp_dir().join("aii-xdg");
-        let layout = Layout::resolve(Scope::User, &Overrides::default(), &env_with(Some(xdg.clone().into())))
-            .unwrap();
+        let layout = Layout::resolve(
+            Scope::User,
+            &Overrides::default(),
+            &env_with(Some(xdg.clone().into())),
+        )
+        .unwrap();
         assert_eq!(layout.apps_dir, xdg.join("appimages"));
         assert_eq!(layout.applications_dir, xdg.join("applications"));
         // The bin directory is not under XDG_DATA_HOME.
@@ -219,16 +235,29 @@ mod tests {
 
     #[test]
     fn relative_xdg_data_home_is_ignored() {
-        let layout =
-            Layout::resolve(Scope::User, &Overrides::default(), &env_with(Some("relative/dir".into()))).unwrap();
-        assert_eq!(layout.apps_dir, home().join(".local").join("share").join("appimages"));
+        let layout = Layout::resolve(
+            Scope::User,
+            &Overrides::default(),
+            &env_with(Some("relative/dir".into())),
+        )
+        .unwrap();
+        assert_eq!(
+            layout.apps_dir,
+            home().join(".local").join("share").join("appimages")
+        );
     }
 
     #[test]
     fn user_scope_without_home_fails() {
-        let env = Env { home: None, xdg_data_home: None };
+        let env = Env {
+            home: None,
+            xdg_data_home: None,
+        };
         assert!(Layout::resolve(Scope::User, &Overrides::default(), &env).is_err());
-        let env = Env { home: Some("relative".into()), xdg_data_home: None };
+        let env = Env {
+            home: Some("relative".into()),
+            xdg_data_home: None,
+        };
         assert!(Layout::resolve(Scope::User, &Overrides::default(), &env).is_err());
     }
 
@@ -248,16 +277,23 @@ mod tests {
 
     #[test]
     fn system_scope_defaults() {
-        let layout = Layout::resolve(Scope::System, &Overrides::default(), &Env::default()).unwrap();
+        let layout =
+            Layout::resolve(Scope::System, &Overrides::default(), &Env::default()).unwrap();
         assert_eq!(layout.apps_dir, PathBuf::from("/opt/appimages"));
         assert_eq!(layout.bin_dir, PathBuf::from("/usr/local/bin"));
-        assert_eq!(layout.applications_dir, PathBuf::from("/usr/local/share/applications"));
+        assert_eq!(
+            layout.applications_dir,
+            PathBuf::from("/usr/local/share/applications")
+        );
         assert_eq!(layout.app_dir("foo"), PathBuf::from("/opt/appimages/foo"));
     }
 
     #[test]
     fn relative_overrides_become_absolute() {
-        let overrides = Overrides { apps_dir: Some("rel".into()), ..Default::default() };
+        let overrides = Overrides {
+            apps_dir: Some("rel".into()),
+            ..Default::default()
+        };
         let layout = Layout::resolve(Scope::System, &overrides, &Env::default()).unwrap();
         assert!(layout.apps_dir.is_absolute());
         assert!(layout.apps_dir.ends_with("rel"));

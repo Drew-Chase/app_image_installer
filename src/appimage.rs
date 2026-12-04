@@ -60,7 +60,10 @@ impl Compression {
 
     /// Whether the built-in SquashFS reader can decompress this.
     pub fn natively_supported(self) -> bool {
-        matches!(self, Compression::Gzip | Compression::Xz | Compression::Lz4 | Compression::Zstd)
+        matches!(
+            self,
+            Compression::Gzip | Compression::Xz | Compression::Lz4 | Compression::Zstd
+        )
     }
 }
 
@@ -116,8 +119,12 @@ impl AppImageInfo {
 
 pub fn inspect(path: &Path) -> Result<AppImageInfo> {
     let mut file = File::open(path).with_context(|| format!("can't open {}", path.display()))?;
-    let len = file.metadata().with_context(|| format!("can't read {}", path.display()))?.len();
-    inspect_reader(&mut file, len).with_context(|| format!("{} isn't a usable AppImage", path.display()))
+    let len = file
+        .metadata()
+        .with_context(|| format!("can't read {}", path.display()))?
+        .len();
+    inspect_reader(&mut file, len)
+        .with_context(|| format!("{} isn't a usable AppImage", path.display()))
 }
 
 pub fn inspect_reader<R: Read + Seek>(reader: &mut R, len: u64) -> Result<AppImageInfo> {
@@ -135,8 +142,17 @@ pub fn inspect_reader<R: Read + Seek>(reader: &mut R, len: u64) -> Result<AppIma
     let arch = arch_name(elf.machine);
 
     if kind == AppImageType::Type1 {
-        let payload = if has_iso9660_magic(reader, len)? { Payload::Iso9660 } else { Payload::Unknown };
-        return Ok(AppImageInfo { kind, payload_offset: 0, payload, arch });
+        let payload = if has_iso9660_magic(reader, len)? {
+            Payload::Iso9660
+        } else {
+            Payload::Unknown
+        };
+        return Ok(AppImageInfo {
+            kind,
+            payload_offset: 0,
+            payload,
+            arch,
+        });
     }
 
     let payload_offset = u64::from(elf.shentsize)
@@ -144,20 +160,29 @@ pub fn inspect_reader<R: Read + Seek>(reader: &mut R, len: u64) -> Result<AppIma
         .and_then(|table| elf.shoff.checked_add(table))
         .context("the ELF section header table is out of range")?;
     if payload_offset >= len {
-        bail!("no embedded filesystem found after the ELF runtime (offset {payload_offset}, file size {len})");
+        bail!(
+            "no embedded filesystem found after the ELF runtime (offset {payload_offset}, file size {len})"
+        );
     }
 
     reader.seek(SeekFrom::Start(payload_offset))?;
     let mut magic = [0u8; 22];
     let read = read_up_to(reader, &mut magic)?;
     let payload = if read >= 22 && magic[..4] == *b"hsqs" {
-        Payload::SquashFs(Compression::from_id(u16::from_le_bytes([magic[20], magic[21]])))
+        Payload::SquashFs(Compression::from_id(u16::from_le_bytes([
+            magic[20], magic[21],
+        ])))
     } else if read >= 6 && magic[..6] == *b"DWARFS" {
         Payload::DwarFs
     } else {
         Payload::Unknown
     };
-    Ok(AppImageInfo { kind, payload_offset, payload, arch })
+    Ok(AppImageInfo {
+        kind,
+        payload_offset,
+        payload,
+        arch,
+    })
 }
 
 /// The ELF header fields needed to find the payload.
@@ -177,15 +202,27 @@ impl Elf {
         };
         let u16_at = |at: usize| {
             let bytes = [header[at], header[at + 1]];
-            if little_endian { u16::from_le_bytes(bytes) } else { u16::from_be_bytes(bytes) }
+            if little_endian {
+                u16::from_le_bytes(bytes)
+            } else {
+                u16::from_be_bytes(bytes)
+            }
         };
         let u32_at = |at: usize| {
             let bytes: [u8; 4] = header[at..at + 4].try_into().expect("4 bytes");
-            if little_endian { u32::from_le_bytes(bytes) } else { u32::from_be_bytes(bytes) }
+            if little_endian {
+                u32::from_le_bytes(bytes)
+            } else {
+                u32::from_be_bytes(bytes)
+            }
         };
         let u64_at = |at: usize| {
             let bytes: [u8; 8] = header[at..at + 8].try_into().expect("8 bytes");
-            if little_endian { u64::from_le_bytes(bytes) } else { u64::from_be_bytes(bytes) }
+            if little_endian {
+                u64::from_le_bytes(bytes)
+            } else {
+                u64::from_be_bytes(bytes)
+            }
         };
         match header[4] {
             // ELFCLASS32: e_shoff at 0x20, e_shentsize at 0x2E, e_shnum at 0x30.
@@ -264,12 +301,20 @@ mod tests {
             h[8..11].copy_from_slice(&[b'A', b'I', kind]);
         }
         let put16 = |h: &mut Vec<u8>, at: usize, v: u16| {
-            let b = if little_endian { v.to_le_bytes() } else { v.to_be_bytes() };
+            let b = if little_endian {
+                v.to_le_bytes()
+            } else {
+                v.to_be_bytes()
+            };
             h[at..at + 2].copy_from_slice(&b);
         };
         put16(&mut h, 0x12, 0x3E);
         let shoff: u64 = 32;
-        let b = if little_endian { shoff.to_le_bytes() } else { shoff.to_be_bytes() };
+        let b = if little_endian {
+            shoff.to_le_bytes()
+        } else {
+            shoff.to_be_bytes()
+        };
         h[0x28..0x30].copy_from_slice(&b);
         put16(&mut h, 0x3A, 16);
         put16(&mut h, 0x3C, 2); // 32 + 16 * 2 = 64
@@ -335,7 +380,8 @@ mod tests {
 
     #[test]
     fn dwarfs_and_unknown_payloads() {
-        let info = inspect_bytes(&elf64(true, Some(2), b"DWARFS\x02\x00 and more bytes here")).unwrap();
+        let info =
+            inspect_bytes(&elf64(true, Some(2), b"DWARFS\x02\x00 and more bytes here")).unwrap();
         assert_eq!(info.payload, Payload::DwarFs);
         let info = inspect_bytes(&elf64(true, Some(2), &[0u8; 40])).unwrap();
         assert_eq!(info.payload, Payload::Unknown);
@@ -361,7 +407,10 @@ mod tests {
 
     #[test]
     fn rejects_non_elf_and_truncated_files() {
-        assert!(inspect_bytes(b"PK\x03\x04 not an elf file at all, just a zip header and padding").is_err());
+        assert!(
+            inspect_bytes(b"PK\x03\x04 not an elf file at all, just a zip header and padding")
+                .is_err()
+        );
         assert!(inspect_bytes(b"\x7fELF").is_err());
     }
 

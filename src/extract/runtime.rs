@@ -19,10 +19,14 @@ use crate::platform;
 /// Extracts into `dest`, which must not exist; `dest`'s parent is the working
 /// directory (the runtime always writes `./squashfs-root`).
 pub fn extract(appimage: &Path, dest: &Path) -> Result<()> {
-    let work = dest.parent().ok_or_else(|| anyhow!("{} has no parent directory", dest.display()))?;
+    let work = dest
+        .parent()
+        .ok_or_else(|| anyhow!("{} has no parent directory", dest.display()))?;
     let copy = fsutil::unique_path(work, ".aii-runtime-");
     fs::copy(appimage, &copy).with_context(|| format!("can't copy {}", appimage.display()))?;
-    let result = platform::set_mode(&copy, 0o700).map_err(Into::into).and_then(|()| run(&copy, work));
+    let result = platform::set_mode(&copy, 0o700)
+        .map_err(Into::into)
+        .and_then(|()| run(&copy, work));
     let _ = fs::remove_file(&copy);
     result?;
 
@@ -31,7 +35,8 @@ pub fn extract(appimage: &Path, dest: &Path) -> Result<()> {
         Ok(meta) if meta.is_dir() => {}
         _ => bail!("--appimage-extract finished but didn't create squashfs-root"),
     }
-    fs::rename(&root, dest).with_context(|| format!("can't move the extracted files to {}", dest.display()))?;
+    fs::rename(&root, dest)
+        .with_context(|| format!("can't move the extracted files to {}", dest.display()))?;
     Ok(())
 }
 
@@ -45,7 +50,11 @@ fn run(exe: &Path, work: &Path) -> Result<()> {
         .env_remove("APPDIR")
         .env_remove("ARGV0")
         .stdin(Stdio::null())
-        .stdout(if verbose { Stdio::inherit() } else { Stdio::null() })
+        .stdout(if verbose {
+            Stdio::inherit()
+        } else {
+            Stdio::null()
+        })
         .stderr(Stdio::piped())
         .output()
         .with_context(|| "can't run the AppImage to extract it")?;
@@ -56,7 +65,11 @@ fn run(exe: &Path, work: &Path) -> Result<()> {
         bail!(
             "`--appimage-extract` failed ({}){}",
             output.status,
-            if tail.is_empty() { String::new() } else { format!(":\n{tail}") }
+            if tail.is_empty() {
+                String::new()
+            } else {
+                format!(":\n{tail}")
+            }
         );
     }
     Ok(())
@@ -89,8 +102,15 @@ mod tests {
         extract(&appimage, &dest).unwrap();
         assert!(dest.join("AppRun").is_file());
         assert!(dest.join("usr").is_dir());
-        let leftovers: Vec<_> = fs::read_dir(&staging).unwrap().map(|e| e.unwrap().file_name()).collect();
-        assert_eq!(leftovers, vec![std::ffi::OsString::from("app")], "the copy is removed");
+        let leftovers: Vec<_> = fs::read_dir(&staging)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(
+            leftovers,
+            vec![std::ffi::OsString::from("app")],
+            "the copy is removed"
+        );
     }
 
     #[test]
@@ -100,7 +120,10 @@ mod tests {
         let staging = dir.path().join("staging");
         fs::create_dir(&staging).unwrap();
         let error = extract(&appimage, &staging.join("app")).unwrap_err();
-        assert!(format!("{error:#}").contains("boom: not supported"), "{error:#}");
+        assert!(
+            format!("{error:#}").contains("boom: not supported"),
+            "{error:#}"
+        );
     }
 
     #[test]

@@ -45,11 +45,15 @@ impl Manifest {
     }
 
     pub fn now() -> u64 {
-        SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0)
     }
 
     pub fn render(&self) -> Result<String> {
-        let mut out = String::from("# Written by app_image_installer. Don't edit or delete this file.\n");
+        let mut out =
+            String::from("# Written by app_image_installer. Don't edit or delete this file.\n");
         let mut line = |key: &str, value: &str| -> Result<()> {
             if value.contains(['\n', '\r']) {
                 bail!("the manifest value for '{key}' contains a line break");
@@ -83,10 +87,16 @@ impl Manifest {
             if line.is_empty() || line.starts_with('#') {
                 continue;
             }
-            let (key, value) = line.split_once('=').ok_or_else(|| anyhow!("malformed line '{line}'"))?;
+            let (key, value) = line
+                .split_once('=')
+                .ok_or_else(|| anyhow!("malformed line '{line}'"))?;
             map.insert(key.trim(), value);
         }
-        let required = |key: &str| map.get(key).copied().ok_or_else(|| anyhow!("missing '{key}'"));
+        let required = |key: &str| {
+            map.get(key)
+                .copied()
+                .ok_or_else(|| anyhow!("missing '{key}'"))
+        };
 
         let format: u32 = required("format")?.parse().context("invalid 'format'")?;
         if format > FORMAT_VERSION {
@@ -99,11 +109,24 @@ impl Manifest {
             name,
             scope,
             source: map.get("source").copied().unwrap_or_default().to_string(),
-            version: map.get("version").map(|v| v.to_string()).filter(|v| !v.is_empty()),
-            extractor: map.get("extractor").copied().unwrap_or("unknown").to_string(),
-            installed_at: map.get("installed_at").and_then(|v| v.parse().ok()).unwrap_or(0),
+            version: map
+                .get("version")
+                .map(|v| v.to_string())
+                .filter(|v| !v.is_empty()),
+            extractor: map
+                .get("extractor")
+                .copied()
+                .unwrap_or("unknown")
+                .to_string(),
+            installed_at: map
+                .get("installed_at")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(0),
             launcher: PathBuf::from(required("launcher")?),
-            desktop_file: map.get("desktop_file").filter(|v| !v.is_empty()).map(PathBuf::from),
+            desktop_file: map
+                .get("desktop_file")
+                .filter(|v| !v.is_empty())
+                .map(PathBuf::from),
         })
     }
 
@@ -115,7 +138,10 @@ impl Manifest {
         match fs::symlink_metadata(&path) {
             Ok(meta) if meta.is_file() => {}
             Ok(_) => return Ok(None),
-            Err(e) if e.kind() == io::ErrorKind::NotFound || e.kind() == io::ErrorKind::NotADirectory => {
+            Err(e)
+                if e.kind() == io::ErrorKind::NotFound
+                    || e.kind() == io::ErrorKind::NotADirectory =>
+            {
                 return Ok(None);
             }
             Err(e) => return Err(e).with_context(|| format!("can't read {}", path.display())),
@@ -124,7 +150,9 @@ impl Manifest {
         fs::File::open(&path)
             .and_then(|f| f.take(MAX_SIZE).read_to_string(&mut text))
             .with_context(|| format!("can't read {}", path.display()))?;
-        Self::parse(&text).map(Some).with_context(|| format!("{} is damaged", path.display()))
+        Self::parse(&text)
+            .map(Some)
+            .with_context(|| format!("{} is damaged", path.display()))
     }
 
     /// Writes the manifest into `app_dir`, replacing anything already at that
@@ -136,7 +164,8 @@ impl Manifest {
             Ok(_) => fs::remove_file(&path)?,
             Err(_) => {}
         }
-        fs::write(&path, self.render()?).with_context(|| format!("can't write {}", path.display()))?;
+        fs::write(&path, self.render()?)
+            .with_context(|| format!("can't write {}", path.display()))?;
         platform::set_mode(&path, 0o644)?;
         Ok(())
     }
@@ -155,28 +184,45 @@ mod tests {
             extractor: "native".into(),
             installed_at: 1_733_000_000,
             launcher: PathBuf::from("/home/u/.local/bin/myapp"),
-            desktop_file: Some(PathBuf::from("/home/u/.local/share/applications/appimage-myapp.desktop")),
+            desktop_file: Some(PathBuf::from(
+                "/home/u/.local/share/applications/appimage-myapp.desktop",
+            )),
         }
     }
 
     #[test]
     fn round_trips() {
         let manifest = sample();
-        assert_eq!(Manifest::parse(&manifest.render().unwrap()).unwrap(), manifest);
+        assert_eq!(
+            Manifest::parse(&manifest.render().unwrap()).unwrap(),
+            manifest
+        );
 
-        let minimal = Manifest { version: None, desktop_file: None, scope: Scope::System, ..sample() };
-        assert_eq!(Manifest::parse(&minimal.render().unwrap()).unwrap(), minimal);
+        let minimal = Manifest {
+            version: None,
+            desktop_file: None,
+            scope: Scope::System,
+            ..sample()
+        };
+        assert_eq!(
+            Manifest::parse(&minimal.render().unwrap()).unwrap(),
+            minimal
+        );
     }
 
     #[test]
     fn rejects_line_breaks_in_values() {
-        let manifest = Manifest { version: Some("1.0\nlauncher=/etc/passwd".into()), ..sample() };
+        let manifest = Manifest {
+            version: Some("1.0\nlauncher=/etc/passwd".into()),
+            ..sample()
+        };
         assert!(manifest.render().is_err());
     }
 
     #[test]
     fn ignores_unknown_keys_and_comments() {
-        let text = "# comment\nformat=1\nname=foo\nscope=user\nlauncher=/b/foo\nfuture_key=whatever\n";
+        let text =
+            "# comment\nformat=1\nname=foo\nscope=user\nlauncher=/b/foo\nfuture_key=whatever\n";
         let manifest = Manifest::parse(text).unwrap();
         assert_eq!(manifest.name, "foo");
         assert_eq!(manifest.desktop_file, None);

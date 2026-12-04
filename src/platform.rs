@@ -43,11 +43,18 @@ mod imp {
     pub const SUPPORTED: bool = false;
 
     pub fn symlink(_target: &Path, _link: &Path) -> io::Result<()> {
-        Err(io::Error::new(io::ErrorKind::Unsupported, "symlinks are only supported on Linux"))
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "symlinks are only supported on Linux",
+        ))
     }
 
     pub fn mode(meta: &Metadata) -> u32 {
-        if meta.permissions().readonly() { 0o444 } else { 0o644 }
+        if meta.permissions().readonly() {
+            0o444
+        } else {
+            0o644
+        }
     }
 
     pub fn set_mode(_path: &Path, _mode: u32) -> io::Result<()> {

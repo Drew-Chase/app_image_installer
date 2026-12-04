@@ -40,9 +40,15 @@ pub fn derive_from_desktop(exec_program: Option<&str>, desktop_file_name: &str) 
         .filter(|program| !program.eq_ignore_ascii_case("AppRun"))
         .and_then(sanitize);
     from_exec.or_else(|| {
-        let stem = desktop_file_name.strip_suffix(".desktop").unwrap_or(desktop_file_name);
+        let stem = desktop_file_name
+            .strip_suffix(".desktop")
+            .unwrap_or(desktop_file_name);
         // Reverse-DNS IDs such as org.kde.krita: use the last part.
-        let last = if stem.matches('.').count() >= 2 { stem.rsplit('.').next().unwrap_or(stem) } else { stem };
+        let last = if stem.matches('.').count() >= 2 {
+            stem.rsplit('.').next().unwrap_or(stem)
+        } else {
+            stem
+        };
         sanitize(last)
     })
 }
@@ -82,8 +88,13 @@ pub fn validate(name: &str) -> Result<()> {
     if name.starts_with('.') || name.starts_with('-') {
         bail!("the app name '{name}' can't start with '.' or '-'");
     }
-    if let Some(bad) = name.chars().find(|c| !(c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '+' | '-'))) {
-        bail!("the app name '{name}' contains '{bad}'; use only letters, digits, '.', '_', '+', and '-'");
+    if let Some(bad) = name
+        .chars()
+        .find(|c| !(c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '+' | '-')))
+    {
+        bail!(
+            "the app name '{name}' contains '{bad}'; use only letters, digits, '.', '_', '+', and '-'"
+        );
     }
     Ok(())
 }
@@ -98,7 +109,9 @@ fn is_version(token: &str) -> bool {
 }
 
 fn is_arch(token: &str) -> bool {
-    ARCH_TOKENS.iter().any(|arch| token.eq_ignore_ascii_case(arch))
+    ARCH_TOKENS
+        .iter()
+        .any(|arch| token.eq_ignore_ascii_case(arch))
 }
 
 fn strip_suffix_ignore_case<'a>(s: &'a str, suffix: &str) -> Option<&'a str> {
@@ -127,7 +140,11 @@ mod tests {
             ("app.AppImage", "app"),
         ];
         for (file, expected) in cases {
-            assert_eq!(derive_from_filename(file).as_deref(), Some(expected), "{file}");
+            assert_eq!(
+                derive_from_filename(file).as_deref(),
+                Some(expected),
+                "{file}"
+            );
         }
     }
 
@@ -140,10 +157,22 @@ mod tests {
 
     #[test]
     fn desktop_fallback() {
-        assert_eq!(derive_from_desktop(Some("krita"), "org.kde.krita.desktop").as_deref(), Some("krita"));
-        assert_eq!(derive_from_desktop(Some("/usr/bin/Foo"), "x.desktop").as_deref(), Some("foo"));
-        assert_eq!(derive_from_desktop(Some("AppRun"), "org.kde.krita.desktop").as_deref(), Some("krita"));
-        assert_eq!(derive_from_desktop(None, "Unsloth.desktop").as_deref(), Some("unsloth"));
+        assert_eq!(
+            derive_from_desktop(Some("krita"), "org.kde.krita.desktop").as_deref(),
+            Some("krita")
+        );
+        assert_eq!(
+            derive_from_desktop(Some("/usr/bin/Foo"), "x.desktop").as_deref(),
+            Some("foo")
+        );
+        assert_eq!(
+            derive_from_desktop(Some("AppRun"), "org.kde.krita.desktop").as_deref(),
+            Some("krita")
+        );
+        assert_eq!(
+            derive_from_desktop(None, "Unsloth.desktop").as_deref(),
+            Some("unsloth")
+        );
     }
 
     #[test]
@@ -164,7 +193,9 @@ mod tests {
 
     #[test]
     fn validate_rejects_unsafe_names() {
-        for bad in ["", ".", "..", ".hidden", "-flag", "a/b", "a b", "a\0b", "naïve"] {
+        for bad in [
+            "", ".", "..", ".hidden", "-flag", "a/b", "a b", "a\0b", "naïve",
+        ] {
             assert!(validate(bad).is_err(), "{bad:?} should be rejected");
         }
         assert!(validate(&"a".repeat(MAX_LEN + 1)).is_err());
@@ -172,7 +203,14 @@ mod tests {
 
     #[test]
     fn validate_accepts_normal_names() {
-        for good in ["myapp", "MyApp", "lm-studio", "app_2", "g++", "org.kde.krita"] {
+        for good in [
+            "myapp",
+            "MyApp",
+            "lm-studio",
+            "app_2",
+            "g++",
+            "org.kde.krita",
+        ] {
             validate(good).unwrap();
         }
     }

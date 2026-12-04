@@ -91,7 +91,9 @@ pub fn extract(
                 if check_runtime_allowed(info, is_root, allow_exec).is_err() {
                     return Err(error);
                 }
-                warning!("the built-in reader failed ({error:#}); trying --appimage-extract instead");
+                warning!(
+                    "the built-in reader failed ({error:#}); trying --appimage-extract instead"
+                );
                 fsutil::remove_any(dest)?;
             }
         }
@@ -108,13 +110,24 @@ mod tests {
     use crate::appimage::{AppImageType, Compression};
 
     fn info(payload: Payload, arch: Option<&'static str>) -> AppImageInfo {
-        AppImageInfo { kind: AppImageType::Type2, payload_offset: 64, payload, arch }
+        AppImageInfo {
+            kind: AppImageType::Type2,
+            payload_offset: 64,
+            payload,
+            arch,
+        }
     }
 
     #[test]
     fn prefers_native_for_supported_squashfs() {
-        assert_eq!(preferred(&info(Payload::SquashFs(Compression::Zstd), None)), Method::Native);
-        assert_eq!(preferred(&info(Payload::SquashFs(Compression::Lzo), None)), Method::Runtime);
+        assert_eq!(
+            preferred(&info(Payload::SquashFs(Compression::Zstd), None)),
+            Method::Native
+        );
+        assert_eq!(
+            preferred(&info(Payload::SquashFs(Compression::Lzo), None)),
+            Method::Runtime
+        );
         assert_eq!(preferred(&info(Payload::DwarFs, None)), Method::Runtime);
         assert_eq!(preferred(&info(Payload::Unknown, None)), Method::Runtime);
     }
@@ -129,7 +142,11 @@ mod tests {
 
     #[test]
     fn foreign_architectures_cant_be_run() {
-        let other = if std::env::consts::ARCH == "aarch64" { "x86_64" } else { "aarch64" };
+        let other = if std::env::consts::ARCH == "aarch64" {
+            "x86_64"
+        } else {
+            "aarch64"
+        };
         assert!(check_runtime_allowed(&info(Payload::DwarFs, Some(other)), false, true).is_err());
     }
 }
