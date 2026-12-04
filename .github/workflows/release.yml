@@ -1,0 +1,123 @@
+# Builds static Linux binaries when a tag is pushed and publishes them as a
+# GitHub release. The release notes are left empty on purpose: the changelog is
+# written afterwards (see "Changelogs and Release Notes" in AGENTS.md).
+#
+# Each architecture is built on its own native runner as a static musl binary,
+# so it runs on any Linux distribution regardless of its glibc version. The full
+# test suite runs before anything is published.
+name: Release
+
+on:
+  push:
+    tags:
+      - "*"
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  BIN: app_image_installer
+  # The xz and zstd decompressors are C code built by the `cc` crate. Point it
+  # at musl-gcc (from musl-tools) for the musl targets.
+  CC_x86_64_unknown_linux_musl: musl-gcc
+  CC_aarch64_unknown_linux_musl: musl-gcc
+
+jobs:
+  build:
+    name: Build ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - arch: x86_64
+            target: x86_64-unknown-linux-musl
+            runner: ubuntu-24.04
+          - arch: aarch64
+            target: aarch64-unknown-linux-musl
+            runner: ubuntu-24.04-arm
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Install the toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends musl-tools
+          rustup toolchain install stable --profile minimal --target "${{ matrix.target }}"
+          rustup default stable
+
+      - name: Check the tag against Cargo.toml
+        if: matrix.arch == 'x86_64'
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')
+          if [ "${GITHUB_REF_NAME#v}" != "$version" ]; then
+            echo "::warning::Tag $GITHUB_REF_NAME doesn't match the version in Cargo.toml ($version). The binary will report $version."
+          fi
+
+      - name: Test
+        run: cargo test --locked --target "${{ matrix.target }}"
+
+      - name: Build
+        run: cargo build --release --locked --target "${{ matrix.target }}"
+
+      - name: Package
+        run: |
+          binary="target/${{ matrix.target }}/release/$BIN"
+          file "$binary"
+          "$binary" --version
+
+          tag="${GITHUB_REF_NAME//\//-}"
+          name="$BIN-$tag-${{ matrix.arch }}-linux"
+          mkdir -p "dist/$name"
+          cp "$binary" README.md "dist/$name/"
+          tar -C dist -czf "dist/$name.tar.gz" "$name"
+          (cd dist && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
+
+      - name: Upload the build
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.arch }}-linux
+          path: |
+            dist/*.tar.gz
+            dist/*.sha256
+          if-no-files-found: error
+
+  release:
+    name: Publish the release
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download the builds
+        uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          cat ./*.sha256 > SHA256SUMS
+          assets=(./*.tar.gz SHA256SUMS)
+
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            # Re-run for an existing release: replace the files, keep the notes.
+            gh release upload "$GITHUB_REF_NAME" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            flags=()
+            # Tags such as v1.2.0-rc.1 are published as pre-releases.
+            if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+              flags+=(--prerelease)
+            fi
+            gh release create "$GITHUB_REF_NAME" "${assets[@]}" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "$GITHUB_REF_NAME" \
+              --notes "" \
+              --verify-tag \
+              "${flags[@]}"
+          fi
