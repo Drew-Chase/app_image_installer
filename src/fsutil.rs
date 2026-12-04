@@ -91,7 +91,9 @@ pub fn safe_relative(path: &Path) -> Option<PathBuf> {
 /// Writes `contents` to `path` by writing a temporary file next to it and
 /// renaming it into place, so readers never see a half-written file.
 pub fn atomic_write(path: &Path, contents: &[u8], mode: u32) -> Result<()> {
-    let dir = path.parent().ok_or_else(|| anyhow!("{} has no parent directory", path.display()))?;
+    let dir = path
+        .parent()
+        .ok_or_else(|| anyhow!("{} has no parent directory", path.display()))?;
     let mut tmp = tempfile::Builder::new()
         .prefix(".aii-tmp-")
         .tempfile_in(dir)
@@ -99,7 +101,9 @@ pub fn atomic_write(path: &Path, contents: &[u8], mode: u32) -> Result<()> {
     tmp.write_all(contents)?;
     tmp.as_file().sync_all()?;
     platform::set_mode(tmp.path(), mode)?;
-    tmp.persist(path).map_err(|e| e.error).with_context(|| format!("can't write {}", path.display()))?;
+    tmp.persist(path)
+        .map_err(|e| e.error)
+        .with_context(|| format!("can't write {}", path.display()))?;
     Ok(())
 }
 
@@ -156,7 +160,10 @@ pub fn exists_no_follow(path: &Path) -> bool {
 
 /// A path in `dir` that doesn't exist yet, named `{prefix}{pid}-{nanos}`.
 pub fn unique_path(dir: &Path, prefix: &str) -> PathBuf {
-    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
     let mut n = 0u32;
     loop {
         let candidate = dir.join(format!("{prefix}{}-{nanos}-{n}", std::process::id()));
@@ -167,19 +174,46 @@ pub fn unique_path(dir: &Path, prefix: &str) -> PathBuf {
     }
 }
 
-/// Removes a file or an empty-or-not directory tree, without following
-/// symlinks. Missing paths are fine.
+/// Removes a file or a directory tree, without following symlinks. Missing
+/// paths are fine.
 pub fn remove_any(path: &Path) -> io::Result<()> {
     match fs::symlink_metadata(path) {
-        Ok(meta) if meta.is_dir() => fs::remove_dir_all(path),
+        Ok(meta) if meta.is_dir() => remove_dir_tree(path),
         Ok(_) => fs::remove_file(path),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(e),
     }
 }
 
+/// `remove_dir_all` that also copes with read-only directories (which a
+/// partial `--appimage-extract` can leave behind) by giving the owner write
+/// access first. Never follows symlinks.
+pub fn remove_dir_tree(path: &Path) -> io::Result<()> {
+    match fs::remove_dir_all(path) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(_) => {
+            let mut stack = vec![path.to_path_buf()];
+            while let Some(dir) = stack.pop() {
+                let Ok(meta) = fs::symlink_metadata(&dir) else {
+                    continue;
+                };
+                if !meta.is_dir() {
+                    continue;
+                }
+                let _ = platform::set_mode(&dir, platform::mode(&meta) | 0o700);
+                if let Ok(entries) = fs::read_dir(&dir) {
+                    stack.extend(entries.flatten().map(|entry| entry.path()));
+                }
+            }
+            fs::remove_dir_all(path)
+        }
+    }
+}
+
 pub fn utf8(path: &Path) -> Result<&str> {
-    path.to_str().ok_or_else(|| anyhow!("the path {} isn't valid UTF-8", path.display()))
+    path.to_str()
+        .ok_or_else(|| anyhow!("the path {} isn't valid UTF-8", path.display()))
 }
 
 #[cfg(test)]
@@ -189,7 +223,10 @@ mod tests {
     #[test]
     fn safe_relative_strips_the_root_and_rejects_parent_components() {
         assert_eq!(safe_relative(Path::new("/")), Some(PathBuf::new()));
-        assert_eq!(safe_relative(Path::new("/usr/bin/app")), Some(PathBuf::from("usr").join("bin").join("app")));
+        assert_eq!(
+            safe_relative(Path::new("/usr/bin/app")),
+            Some(PathBuf::from("usr").join("bin").join("app"))
+        );
         assert_eq!(safe_relative(Path::new("/usr/../../etc")), None);
     }
 
@@ -212,7 +249,11 @@ mod tests {
         atomic_write(&path, b"one", 0o644).unwrap();
         atomic_write(&path, b"two", 0o644).unwrap();
         assert_eq!(fs::read(&path).unwrap(), b"two");
-        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1, "no temporary files left behind");
+        assert_eq!(
+            fs::read_dir(dir.path()).unwrap().count(),
+            1,
+            "no temporary files left behind"
+        );
     }
 
     #[test]
@@ -220,8 +261,14 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         fs::create_dir_all(dir.path().join("a/b")).unwrap();
         fs::write(dir.path().join("a/b/file"), "x").unwrap();
-        assert_eq!(resolve_within(dir.path(), Path::new("a/b/file")), Some(PathBuf::from("a").join("b").join("file")));
-        assert_eq!(resolve_within(dir.path(), Path::new("a/b/../b/file")), Some(PathBuf::from("a").join("b").join("file")));
+        assert_eq!(
+            resolve_within(dir.path(), Path::new("a/b/file")),
+            Some(PathBuf::from("a").join("b").join("file"))
+        );
+        assert_eq!(
+            resolve_within(dir.path(), Path::new("a/b/../b/file")),
+            Some(PathBuf::from("a").join("b").join("file"))
+        );
         assert_eq!(resolve_within(dir.path(), Path::new("a/missing")), None);
         assert_eq!(resolve_within(dir.path(), Path::new("../outside")), None);
         assert_eq!(resolve_within(dir.path(), Path::new("/etc/passwd")), None);
@@ -232,7 +279,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = unique_path(dir.path(), ".aii-old-x-");
         assert!(!path.exists());
-        assert!(path.file_name().unwrap().to_str().unwrap().starts_with(".aii-old-x-"));
+        assert!(
+            path.file_name()
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .starts_with(".aii-old-x-")
+        );
     }
 
     #[cfg(unix)]
@@ -252,7 +305,10 @@ mod tests {
             let expected = Some(PathBuf::from("usr/share/icons/app.png"));
             assert_eq!(resolve_within(root, Path::new(".DirIcon")), expected);
             assert_eq!(resolve_within(root, Path::new("chain")), expected);
-            assert_eq!(resolve_within(root, Path::new("usr/share/link/../icons/app.png")), expected);
+            assert_eq!(
+                resolve_within(root, Path::new("usr/share/link/../icons/app.png")),
+                expected
+            );
         }
 
         #[test]
@@ -289,7 +345,11 @@ mod tests {
             assert_eq!(mode(&root.join("bin/suid")), 0o755);
             assert_eq!(mode(&root.join("private")), 0o644);
             assert_eq!(mode(&root.join("bin")), 0o755);
-            assert_eq!(mode(&outside), 0o600, "symlink target outside the tree is untouched");
+            assert_eq!(
+                mode(&outside),
+                0o600,
+                "symlink target outside the tree is untouched"
+            );
         }
     }
 }
