@@ -301,12 +301,14 @@ mod tests {
             fs::write(root.join("usr/share/icons/app.png"), "png").unwrap();
             symlink("usr/share/icons/app.png", root.join(".DirIcon")).unwrap();
             symlink(".DirIcon", root.join("chain")).unwrap();
-            symlink("../icons", root.join("usr/share/link")).unwrap();
+            symlink("share/icons", root.join("usr/link")).unwrap();
             let expected = Some(PathBuf::from("usr/share/icons/app.png"));
             assert_eq!(resolve_within(root, Path::new(".DirIcon")), expected);
             assert_eq!(resolve_within(root, Path::new("chain")), expected);
+            // `..` after a symlink applies to the link's target, as in the
+            // kernel: usr/link/.. is usr/share, not usr.
             assert_eq!(
-                resolve_within(root, Path::new("usr/share/link/../icons/app.png")),
+                resolve_within(root, Path::new("usr/link/../icons/app.png")),
                 expected
             );
         }

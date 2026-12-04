@@ -103,7 +103,8 @@ impl Fixture {
 /// A typical AppImage: `AppRun` prints `hello-{version}` and its arguments,
 /// the root desktop entry is a symlink into `usr/share/applications` (as
 /// linuxdeploy does it), plus an icon, `.DirIcon`, a setuid file, a symlink
-/// that points outside the image, and a read-only directory.
+/// that points outside the image, a read-only directory, and an owner-only
+/// file.
 pub fn standard_app(version: &str) -> Fixture {
     Fixture::new()
         .file(
@@ -130,6 +131,7 @@ pub fn standard_app(version: &str) -> Fixture {
         )
         .dir("usr/share/readonly", 0o555)
         .file("usr/share/readonly/data", "data", 0o444)
+        .file("usr/share/private", "owner only", 0o600)
         .symlink("usr/escape", "../../../../../../../../etc/passwd")
 }
 
