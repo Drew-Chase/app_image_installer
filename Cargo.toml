@@ -1,0 +1,8 @@
+[package]
+name = "app_image_installer"
+version = "0.1.0"
+edition = "2024"
+description = "A simple cli tool to extract and install app images on linux"
+
+[dependencies]
+clap = { version = "4.6.10", features = ["derive", "color", "error-context", "help", "string", "unicode", "wrap_help", "usage", "suggestions"] }
