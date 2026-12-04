@@ -127,6 +127,49 @@ If the AppImage has no desktop entry, a basic one is created. If it sets
 
 ## Installation
 
+### Quick install
+
+Download and install the latest release for your machine (x86_64 or aarch64):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Drew-Chase/app_image_installer/master/install.sh | sh
+```
+
+This installs `app_image_installer` into `~/.local/bin`. To install it for all
+users into `/usr/local/bin` instead, run the script as root:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Drew-Chase/app_image_installer/master/install.sh | sudo sh
+```
+
+Options go after `sh -s --`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Drew-Chase/app_image_installer/master/install.sh | sh -s -- --version v0.1.0 --dir ~/bin
+```
+
+| Option | Description |
+|---|---|
+| `--version <TAG>` | Install this release instead of the latest one. |
+| `--dir <DIR>` | Install into this directory. |
+
+The script checks the download against the release's `SHA256SUMS` before
+installing, and changes nothing outside the install directory. It works with
+`curl` or `wget`.
+
+### Manual download
+
+Each [release](https://github.com/Drew-Chase/app_image_installer/releases) has
+a static binary for x86_64 and aarch64 that runs on any distribution:
+
+```sh
+sha256sum -c SHA256SUMS --ignore-missing
+tar -xzf app_image_installer-v0.1.0-x86_64-linux.tar.gz
+install -m 755 app_image_installer-v0.1.0-x86_64-linux/app_image_installer ~/.local/bin/
+```
+
+### From source
+
 Build from source with Cargo (needs a C compiler, for the xz and zstd
 decompressors):
 
@@ -325,3 +368,17 @@ docker run --rm -v "$PWD:/src:ro" -w /src -e CARGO_TARGET_DIR=/tmp/target rust:1
 The tests never touch your real `~/.local`; they build fake AppImages and use a
 temporary home directory. See [AGENTS.md](AGENTS.md) for the design notes and
 contributor guidelines.
+
+### Releasing
+
+Bump `version` in `Cargo.toml`, commit, then push a tag named after it:
+
+```sh
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+The [release workflow](.github/workflows/release.yml) runs the tests, builds
+static x86_64 and aarch64 binaries, and publishes a GitHub release with the
+archives and `SHA256SUMS`. The release notes start empty and are written
+afterwards.
